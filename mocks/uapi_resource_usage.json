@@ -1,0 +1,16 @@
+{
+  "alice": {
+    "result": {
+      "status": 1,
+      "errors": [],
+      "data": [
+        {"id": "lvecpu", "usage": 12.5},
+        {"id": "lvememphy", "usage": 268435456},
+        {"id": "lveio", "usage": 2048},
+        {"id": "lveiops", "usage": 4},
+        {"id": "lveep", "usage": 2},
+        {"id": "lvenproc", "usage": 8}
+      ]
+    }
+  }
+}

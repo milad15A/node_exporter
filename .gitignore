@@ -29,6 +29,8 @@ tasks/
 PROJECT_STATUS.md
 
 # Local or sensitive WHM exports; safe fixtures remain trackable
+listaccts.json
+!mocks/listaccts.json
 mocks/*-local.json
 mocks/*-private.json
 mocks/listaccts.local.json
