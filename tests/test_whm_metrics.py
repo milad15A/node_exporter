@@ -1,6 +1,7 @@
 import unittest
 
 from whm_api_client import Account
+from cloudlinux_client import AccountResourceUsage
 from whm_metrics import render_whm_metrics
 
 
@@ -57,6 +58,38 @@ class RenderWhmMetricsTests(unittest.TestCase):
         self.assertIn('cpanel_accounts_total 2', output)
         self.assertIn('cpanel_accounts_active 1', output)
         self.assertIn('cpanel_accounts_suspended 1', output)
+
+    def test_renders_cloudlinux_account_resource_metrics(self):
+        account = Account(
+            user="alice",
+            domain="alice.example",
+            suspended=False,
+            diskused=None,
+            disklimit=None,
+            inodesused=None,
+            inodeslimit=None,
+            backup=None,
+            owner="root",
+            plan="basic",
+        )
+        usage = AccountResourceUsage(
+            user="alice",
+            cpu_usage_percent=12.5,
+            memory_used_bytes=1048576.0,
+            io_bytes_per_second=2048.0,
+            iops_per_second=3.0,
+            entry_processes=4.0,
+            processes=2.0,
+        )
+
+        output = render_whm_metrics([account], {"alice": usage})
+
+        self.assertIn('cpanel_account_cpu_usage_percent{user="alice"} 12.5', output)
+        self.assertIn('cpanel_account_memory_used_bytes{user="alice"} 1048576', output)
+        self.assertIn('cpanel_account_io_bytes_per_second{user="alice"} 2048', output)
+        self.assertIn('cpanel_account_iops_per_second{user="alice"} 3', output)
+        self.assertIn('cpanel_account_entry_processes{user="alice"} 4', output)
+        self.assertIn('cpanel_account_processes{user="alice"} 2', output)
 
     def test_escapes_prometheus_label_values(self):
         account = Account(

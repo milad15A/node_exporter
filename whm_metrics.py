@@ -1,7 +1,8 @@
 """Prometheus text rendering for normalized WHM account data."""
 
-from typing import Iterable, List
+from typing import Dict, Iterable, List, Optional
 
+from cloudlinux_client import AccountResourceUsage
 from whm_api_client import Account
 
 
@@ -22,10 +23,14 @@ def _labels(**values: str) -> str:
     )
 
 
-def render_whm_metrics(accounts: Iterable[Account]) -> str:
+def render_whm_metrics(
+    accounts: Iterable[Account],
+    resource_usage: Optional[Dict[str, AccountResourceUsage]] = None,
+) -> str:
     """Render normalized WHM accounts as Prometheus text exposition."""
 
     account_list = list(accounts)
+    resource_usage = resource_usage or {}
     lines: List[str] = []
 
     for account in account_list:
@@ -59,6 +64,24 @@ def render_whm_metrics(accounts: Iterable[Account]) -> str:
                         metric_name, user_labels, _format_value(value)
                     )
                 )
+
+        account_usage = resource_usage.get(account.user)
+        if account_usage is not None:
+            resource_metrics = (
+                ("cpanel_account_cpu_usage_percent", account_usage.cpu_usage_percent),
+                ("cpanel_account_memory_used_bytes", account_usage.memory_used_bytes),
+                ("cpanel_account_io_bytes_per_second", account_usage.io_bytes_per_second),
+                ("cpanel_account_iops_per_second", account_usage.iops_per_second),
+                ("cpanel_account_entry_processes", account_usage.entry_processes),
+                ("cpanel_account_processes", account_usage.processes),
+            )
+            for metric_name, value in resource_metrics:
+                if value is not None:
+                    lines.append(
+                        "{}{{{}}} {}".format(
+                            metric_name, user_labels, _format_value(value)
+                        )
+                    )
 
     suspended = sum(1 for account in account_list if account.suspended)
     lines.extend(

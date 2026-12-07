@@ -3,10 +3,12 @@ import json
 import argparse
 from flask import Flask, Response
 
+from cloudlinux_client import CloudLinuxClient, CloudLinuxError
 from whm_api_client import WHMAPIClient
 from whm_metrics import render_whm_metrics
 
 app = Flask(__name__)
+cloudlinux_client = CloudLinuxClient()
 whm_client = WHMAPIClient()
 
 
@@ -256,8 +258,14 @@ def format_ftp_metrics(ftp_metrics, labels_string):
 def metrics():
     """Return the WHM-wide account and server metrics in Prometheus format."""
     try:
+        resource_usage = {}
+        try:
+            resource_usage = cloudlinux_client.list_account_usage()
+        except CloudLinuxError as error:
+            app.logger.warning("CloudLinux account resource metrics unavailable: %s", error)
+
         return Response(
-            render_whm_metrics(whm_client.list_accounts()),
+            render_whm_metrics(whm_client.list_accounts(), resource_usage),
             mimetype='text/plain',
         )
     except Exception as e:

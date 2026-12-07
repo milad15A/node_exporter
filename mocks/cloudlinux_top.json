@@ -1,0 +1,30 @@
+{
+  "result": "success",
+  "timestamp": 1700000000,
+  "users": [
+    {
+      "username": "alice",
+      "domain": "alice.example.com",
+      "usage": {
+        "cpu": {"all": 12.5},
+        "io": {"all": 2048},
+        "iops": 3,
+        "mem": 1048576,
+        "ep": 4,
+        "pno": 2
+      }
+    },
+    {
+      "username": "bob",
+      "domain": "bob.example.com",
+      "usage": {
+        "cpu": {"all": 0.0},
+        "io": {"all": 0.0},
+        "iops": 0,
+        "mem": 524288,
+        "ep": 1,
+        "pno": 1
+      }
+    }
+  ]
+}

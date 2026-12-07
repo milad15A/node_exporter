@@ -67,12 +67,18 @@ cpanel_account_disk_usage_bytes{user}
 cpanel_account_disk_limit_bytes{user}
 cpanel_account_inodes_used{user}
 cpanel_account_backup_enabled{user}
+cpanel_account_cpu_usage_percent{user}
+cpanel_account_memory_used_bytes{user}
+cpanel_account_io_bytes_per_second{user}
+cpanel_account_iops_per_second{user}
+cpanel_account_entry_processes{user}
+cpanel_account_processes{user}
 cpanel_accounts_total
 cpanel_accounts_active
 cpanel_accounts_suspended
 ```
 
-Optional account metrics are omitted when WHM reports an unlimited or unknown value. Refresh scheduling and last-good snapshot caching are planned for a later stage.
+CloudLinux account resource metrics are collected from `cloudlinux-top --json` when CloudLinux is installed. Optional account metrics are omitted when the source reports an unknown value. Refresh scheduling and last-good snapshot caching are planned for a later stage.
 
 The original single-account UAPI helper functions remain in the source for reference, but `/metrics` currently serves the WHM-wide Stage 2 model.
 
