@@ -3,7 +3,11 @@ import json
 import argparse
 from flask import Flask, Response
 
+from whm_api_client import WHMAPIClient
+from whm_metrics import render_whm_metrics
+
 app = Flask(__name__)
+whm_client = WHMAPIClient()
 
 
 def fetch_cpanel_metrics():
@@ -250,82 +254,12 @@ def format_ftp_metrics(ftp_metrics, labels_string):
 
 @app.route('/metrics')
 def metrics():
-    """Flask route that generates and returns metrics data in the Prometheus format. It fetches various metrics from
-    cPanel using the `fetch_cpanel_metrics` function and constructs labels based on the metrics data and user
-    information. It then formats the numeric metrics and resource usage metrics using helper functions and combines
-    them into a single response."""
+    """Return the WHM-wide account and server metrics in Prometheus format."""
     try:
-        metrics = fetch_cpanel_metrics()
-        numeric_metrics_output = []
-        labels_string = construct_labels(metrics)
-
-        for item in metrics:
-            metric_name = 'cpanel_' + item['name']
-            metric_value = item.get('_count') or item.get('value')
-
-            if metric_value.isdigit() or (isinstance(metric_value, str) and metric_value.replace('.', '', 1).isdigit()):
-                metric_value = float(metric_value)
-
-            if item['name'] not in ['mysqldiskusage', 'cachedmysqldiskusage', 'postgresdiskusage',
-                                    'cachedpostgresdiskusage']:
-                if 'units' in item:
-                    if item['units'] == "GB":
-                        metric_value *= 1024 ** 3
-                    elif item['units'] == "MB":
-                        metric_value *= 1024 ** 2
-            if item['name'] in ['diskusage', 'filesusage'] and 'percent' in item:
-                percent = float(item['percent'])
-                percent_free = 100 - percent
-
-            if item['name'] in ['diskusage', 'filesusage']:
-                max_value = item.get('_max')
-                if max_value and max_value.lower() != "unlimited":
-                    if item['name'] == 'diskusage':
-                        max_value = float(max_value) * 1024 * 1024
-                    else:
-                        max_value = float(max_value)
-
-                if max_value and isinstance(max_value, float) and isinstance(metric_value, float):
-                    free_value = max_value - metric_value
-                    numeric_metrics_output.append(f"cpanel_free_{item['name']}{{{labels_string}}} {free_value}")
-                    numeric_metrics_output.append(
-                        f"cpanel_free_{item['name']}_percent{{{labels_string}}} {percent_free}")
-                    numeric_metrics_output.append(f"cpanel_{item['name']}_percent{{{labels_string}}} {percent}")
-
-            if isinstance(metric_value, (float, int)):
-                formatted_metric = f"{metric_name}{{{labels_string}}} {metric_value}"
-                numeric_metrics_output.append(formatted_metric)
-
-        info_metric = f'cpanel_info{{{labels_string}}} 1'
-        numeric_metrics_output.append(info_metric)
-
-        metrics_response = '\n'.join(numeric_metrics_output)
-
-        resource_metrics = fetch_resource_usage_metrics()
-        resource_metrics_output = format_resource_usage_metrics(resource_metrics, labels_string)
-        resource_metrics_response = '\n'.join(resource_metrics_output)
-
-        mysql_db_metrics = fetch_mysql_db_metrics()
-        mysql_db_metrics_output = format_mysql_db_metrics(mysql_db_metrics, labels_string)
-        mysql_db_metrics_response = '\n'.join(mysql_db_metrics_output)
-
-        pg_metrics = fetch_postgres_db_metrics()
-        pg_metrics_output = format_postgres_db_metrics(pg_metrics, labels_string)
-        pg_metrics_response = '\n'.join(pg_metrics_output)
-
-        email_metrics = fetch_email_metrics()
-        email_metrics_output = format_email_metrics(email_metrics, labels_string)
-        email_metrics_response = '\n'.join(email_metrics_output)
-
-        ftp_metrics = fetch_ftp_metrics()
-        ftp_metrics_output = format_ftp_metrics(ftp_metrics, labels_string)
-        ftp_metrics_response = '\n'.join(ftp_metrics_output)
-
-        combined_metrics_response = '\n'.join(
-            [metrics_response, resource_metrics_response, mysql_db_metrics_response, email_metrics_response,
-             pg_metrics_response, ftp_metrics_response])
-
-        return Response(combined_metrics_response, mimetype='text/plain')
+        return Response(
+            render_whm_metrics(whm_client.list_accounts()),
+            mimetype='text/plain',
+        )
     except Exception as e:
         app.logger.error(f"Failed to generate metrics: {str(e)}")
         return Response("Internal server error", status=500, mimetype='text/plain')
