@@ -1,5 +1,5 @@
 # cPanel Exporter
-The **cPanel Exporter** is a Prometheus exporter for cPanel account. It scrapes the Statistics panel, MySQL, PostGreSQL, FTP and email accounts information using cPanel's built-in UAPI.
+The **cPanel Exporter** is a Prometheus exporter for WHM-wide cPanel account data. It discovers accounts through WHM API 1 and exposes account and server metrics at `/metrics`.
 
 ## Table of Contents
 1. [Getting Started](#getting-started)
@@ -18,7 +18,7 @@ The **cPanel Exporter** is a Prometheus exporter for cPanel account. It scrapes 
 
 Follow the steps below to run the **cPanel Exporter** as a Python application:
 
-1. Navigate to the Create Python App menu in your cPanel to create a Python application. This will set up a virtual environment with Python inside your cPanel.
+1. Use Python 3.8 or newer. On cPanel/WHM servers, a suitable interpreter may be available at `/opt/alt/python38/bin/python3.8`.
 
 2. Copy the virtual environment activation command provided by cPanel and execute it in the Terminal.
 
@@ -32,17 +32,17 @@ Follow the steps below to run the **cPanel Exporter** as a Python application:
 5. Execute the script either in the background or as it is. See [Usage](#usage) for more details and available flags.
 
     ```
-    python cpanel-exporter.py
+    python3 cpanel-exporter.py
     ```
 
 ### Usage
 
-This application serves an endpoint on the HTTP route `/metrics` which returns the scraped cPanel data in plaintext suitable for Prometheus to consume.
+This application serves an endpoint on the HTTP route `/metrics` which returns WHM-wide account and server data in plaintext suitable for Prometheus to consume.
 
 On startup, the app will serve a metrics endpoint on your specified port (default `9123`). You can configure it using the `-P` or `--port` flag. For instance:
 
 ```
-python cpanel-exporter.py -P 9124
+python3 cpanel-exporter.py -P 9124
 ```
 
 This will start the cPanel Exporter on port `9124`.
@@ -58,7 +58,23 @@ scrape_configs:
 
 ---
 ### Overview
-cPanel account exporter scrapes the information from the Statistics panel, MySQL, PostGreSQL, email and FTP accounts for the particular cPanel account using [cPanel built-in UAPI](https://api.docs.cpanel.net/openapi/cpanel/overview/). Can be run inside any cPanel account unless it supports UAPI.
+The current Stage 2 exporter runs on a WHM server and uses the local `whmapi1` command to discover all cPanel accounts. The current endpoint emits:
+
+```
+cpanel_account_info{user,domain,owner,plan}
+cpanel_account_suspended{user}
+cpanel_account_disk_usage_bytes{user}
+cpanel_account_disk_limit_bytes{user}
+cpanel_account_inodes_used{user}
+cpanel_account_backup_enabled{user}
+cpanel_accounts_total
+cpanel_accounts_active
+cpanel_accounts_suspended
+```
+
+Optional account metrics are omitted when WHM reports an unlimited or unknown value. Refresh scheduling and last-good snapshot caching are planned for a later stage.
+
+The original single-account UAPI helper functions remain in the source for reference, but `/metrics` currently serves the WHM-wide Stage 2 model.
 
 Below there is a list of commands you can execute on your cPanel account to check if the exporter is supported:
 
