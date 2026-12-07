@@ -1,0 +1,36 @@
+{
+  "data": {
+    "acct": [
+      {
+        "user": "alice",
+        "domain": "alice.example.com",
+        "suspended": 0,
+        "diskused": "512M",
+        "disklimit": "10G",
+        "inodesused": 12000,
+        "inodeslimit": 100000,
+        "backup": 1,
+        "owner": "root",
+        "plan": "default"
+      },
+      {
+        "user": "bob",
+        "domain": "bob.example.com",
+        "suspended": 1,
+        "diskused": "unlimited",
+        "disklimit": "unlimited",
+        "inodesused": "3400",
+        "inodeslimit": "unlimited",
+        "backup": 0,
+        "owner": "reseller",
+        "plan": "basic"
+      }
+    ]
+  },
+  "metadata": {
+    "command": "listaccts",
+    "reason": "OK",
+    "result": 1,
+    "version": 1
+  }
+}
