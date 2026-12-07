@@ -3,7 +3,8 @@ import json
 import argparse
 from flask import Flask, Response
 
-from cloudlinux_client import CloudLinuxClient, CloudLinuxError
+from account_collection import AccountCollector, SnapshotCache
+from cloudlinux_client import CloudLinuxClient
 from uapi_resource_client import UAPIResourceClient
 from whm_api_client import WHMAPIClient
 from whm_metrics import render_whm_metrics
@@ -12,6 +13,8 @@ app = Flask(__name__)
 cloudlinux_client = CloudLinuxClient()
 uapi_resource_client = UAPIResourceClient()
 whm_client = WHMAPIClient()
+account_collector = AccountCollector(whm_client, uapi_resource_client, cloudlinux_client)
+snapshot_cache = SnapshotCache(account_collector)
 
 
 def fetch_cpanel_metrics():
@@ -260,19 +263,10 @@ def format_ftp_metrics(ftp_metrics, labels_string):
 def metrics():
     """Return the WHM-wide account and server metrics in Prometheus format."""
     try:
-        accounts = whm_client.list_accounts()
-        resource_usage = {}
-        try:
-            resource_usage = cloudlinux_client.list_account_usage()
-        except CloudLinuxError as error:
-            app.logger.warning("CloudLinux account resource metrics unavailable: %s", error)
-
-        missing_users = [account.user for account in accounts if account.user not in resource_usage]
-        if missing_users:
-            resource_usage.update(uapi_resource_client.list_account_usage(missing_users))
+        snapshot = snapshot_cache.get_snapshot()
 
         return Response(
-            render_whm_metrics(accounts, resource_usage),
+            render_whm_metrics(snapshot.accounts, snapshot.resource_usage),
             mimetype='text/plain',
         )
     except Exception as e:

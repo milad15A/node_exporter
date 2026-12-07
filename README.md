@@ -78,7 +78,7 @@ cpanel_accounts_active
 cpanel_accounts_suspended
 ```
 
-CloudLinux account resource metrics are collected from `cloudlinux-top --json` when CloudLinux is installed. On standard cPanel servers, or for accounts missing from the CloudLinux result, the exporter falls back to cPanel UAPI `ResourceUsage::get_usages`. Optional account metrics are omitted when both sources report an unknown value. Refresh scheduling and last-good snapshot caching are planned for a later stage.
+For every account discovered by WHM, the exporter queries cPanel UAPI `ResourceUsage::get_usages`. CloudLinux account resource metrics are also collected from `cloudlinux-top --json` when installed, and take precedence when available. Optional account metrics are omitted when both sources report an unknown value. Collection is cached for 60 seconds and the last successful snapshot is retained when a refresh fails.
 
 The original single-account UAPI helper functions remain in the source for reference, but `/metrics` currently serves the WHM-wide Stage 2 model.
 
