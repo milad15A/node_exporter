@@ -4,7 +4,7 @@ import json
 import os
 import subprocess
 from dataclasses import dataclass
-from typing import Any, Dict, Mapping, Optional, Union
+from typing import Any, Dict, Mapping, Optional, Tuple, Union
 
 
 DEFAULT_CLOUDLINUX_TOP_PATH = "/usr/sbin/cloudlinux-top"
@@ -39,11 +39,50 @@ class AccountResourceUsage:
     processes: Optional[float]
 
 
+@dataclass(frozen=True)
+class CloudLinuxAccountUsage:
+    """Detailed current LVE usage and limits from ``cloudlinux-top``.
+
+    This model is deliberately separate from ``AccountResourceUsage``. The
+    latter is the existing compatibility model also used by the UAPI path.
+    """
+
+    user: str
+    lve_id: Optional[int]
+    domain: str
+    reseller: str
+    cpu_usage_percent: Optional[float]
+    memory_used_bytes: Optional[float]
+    io_bytes_per_second: Optional[float]
+    iops_per_second: Optional[float]
+    entry_processes: Optional[float]
+    processes: Optional[float]
+    cpu_limit_percent: Optional[float]
+    memory_limit_bytes: Optional[float]
+    io_limit_bytes_per_second: Optional[float]
+    iops_limit: Optional[float]
+    entry_process_limit: Optional[float]
+    process_limit: Optional[float]
+    mysql_cpu_usage_percent: Optional[float]
+    mysql_io_bytes_per_second: Optional[float]
+    mysql_cpu_limit_percent: Optional[float]
+    mysql_io_limit_bytes_per_second: Optional[float]
+
+
 def _optional_float(value: Any) -> Optional[float]:
     if value is None or value == "":
         return None
     try:
         return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _optional_int(value: Any) -> Optional[int]:
+    if value is None or value == "":
+        return None
+    try:
+        return int(float(value))
     except (TypeError, ValueError):
         return None
 
@@ -57,26 +96,87 @@ def _nested_float(record: Mapping[str, Any], key: str, nested_key: Optional[str]
     return _optional_float(value)
 
 
-def normalize_account_usage(raw_user: Mapping[str, Any]) -> Optional[AccountResourceUsage]:
-    """Normalize one CloudLinux ``cloudlinux-top --json`` user record."""
+def _section(record: Mapping[str, Any], *names: str) -> Mapping[str, Any]:
+    for name in names:
+        value = record.get(name)
+        if isinstance(value, Mapping):
+            return value
+    return {}
+
+
+def _section_value(
+    record: Mapping[str, Any],
+    key: str,
+    nested_key: Optional[str] = None,
+) -> Optional[float]:
+    value = record.get(key)
+    if nested_key is not None:
+        if not isinstance(value, Mapping):
+            return None
+        value = value.get(nested_key)
+    return _optional_float(value)
+
+
+def _legacy_usage(usage: CloudLinuxAccountUsage) -> AccountResourceUsage:
+    return AccountResourceUsage(
+        user=usage.user,
+        cpu_usage_percent=usage.cpu_usage_percent,
+        memory_used_bytes=usage.memory_used_bytes,
+        io_bytes_per_second=usage.io_bytes_per_second,
+        iops_per_second=usage.iops_per_second,
+        entry_processes=usage.entry_processes,
+        processes=usage.processes,
+    )
+
+
+def normalize_cloudlinux_account_usage(
+    raw_user: Mapping[str, Any],
+) -> Optional[CloudLinuxAccountUsage]:
+    """Normalize one current CloudLinux account record.
+
+    ``cloudlinux-top`` uses ``limit`` in current releases; ``limits`` is
+    accepted defensively because historical CloudLinux output uses that name.
+    """
 
     user = str(raw_user.get("username") or "").strip()
     if not user:
         return None
 
-    usage = raw_user.get("usage")
-    if not isinstance(usage, dict):
-        usage = {}
+    usage = _section(raw_user, "usage")
+    limits = _section(raw_user, "limit", "limits")
+    usage_cpu = _section(usage, "cpu")
+    usage_io = _section(usage, "io")
+    limit_cpu = _section(limits, "cpu")
+    limit_io = _section(limits, "io")
 
-    return AccountResourceUsage(
+    return CloudLinuxAccountUsage(
         user=user,
-        cpu_usage_percent=_nested_float(usage, "cpu", "all"),
-        memory_used_bytes=_nested_float(usage, "mem"),
-        io_bytes_per_second=_nested_float(usage, "io", "all"),
-        iops_per_second=_nested_float(usage, "iops"),
-        entry_processes=_nested_float(usage, "ep"),
-        processes=_nested_float(usage, "pno"),
+        lve_id=_optional_int(raw_user.get("id")),
+        domain=str(raw_user.get("domain") or "").strip(),
+        reseller=str(raw_user.get("reseller") or "").strip(),
+        cpu_usage_percent=_section_value(usage_cpu, "all"),
+        memory_used_bytes=_section_value(usage, "mem"),
+        io_bytes_per_second=_section_value(usage_io, "all"),
+        iops_per_second=_section_value(usage, "iops"),
+        entry_processes=_section_value(usage, "ep"),
+        processes=_section_value(usage, "pno"),
+        cpu_limit_percent=_section_value(limit_cpu, "all"),
+        memory_limit_bytes=_section_value(limits, "mem"),
+        io_limit_bytes_per_second=_section_value(limit_io, "all"),
+        iops_limit=_section_value(limits, "iops"),
+        entry_process_limit=_section_value(limits, "ep"),
+        process_limit=_section_value(limits, "pno"),
+        mysql_cpu_usage_percent=_section_value(usage_cpu, "mysql"),
+        mysql_io_bytes_per_second=_section_value(usage_io, "mysql"),
+        mysql_cpu_limit_percent=_section_value(limit_cpu, "mysql"),
+        mysql_io_limit_bytes_per_second=_section_value(limit_io, "mysql"),
     )
+
+
+def normalize_account_usage(raw_user: Mapping[str, Any]) -> Optional[AccountResourceUsage]:
+    """Normalize one CloudLinux ``cloudlinux-top --json`` user record."""
+    detailed = normalize_cloudlinux_account_usage(raw_user)
+    return None if detailed is None else _legacy_usage(detailed)
 
 
 class CloudLinuxClient:
@@ -164,6 +264,20 @@ class CloudLinuxClient:
 
     def list_account_usage(self) -> Dict[str, AccountResourceUsage]:
         response = self._load_response()
+        legacy, _ = self._normalize_response(response)
+        return legacy
+
+    def collect_account_usage(
+        self,
+    ) -> Tuple[Dict[str, AccountResourceUsage], Dict[str, CloudLinuxAccountUsage]]:
+        """Collect legacy-compatible and detailed data in one command call."""
+        response = self._load_response()
+        return self._normalize_response(response)
+
+    @staticmethod
+    def _normalize_response(
+        response: Mapping[str, Any],
+    ) -> Tuple[Dict[str, AccountResourceUsage], Dict[str, CloudLinuxAccountUsage]]:
         if response.get("result") != "success":
             raise CloudLinuxResponseError(
                 str(response.get("result") or "CloudLinux returned an unsuccessful response")
@@ -173,14 +287,16 @@ class CloudLinuxClient:
         if not isinstance(users, list):
             raise CloudLinuxParseError("CloudLinux response users must be a list")
 
-        normalized: Dict[str, AccountResourceUsage] = {}
+        legacy: Dict[str, AccountResourceUsage] = {}
+        detailed: Dict[str, CloudLinuxAccountUsage] = {}
         for raw_user in users:
             if not isinstance(raw_user, dict):
                 raise CloudLinuxParseError("CloudLinux response contains an invalid user record")
-            usage = normalize_account_usage(raw_user)
+            usage = normalize_cloudlinux_account_usage(raw_user)
             if usage is not None:
-                normalized[usage.user] = usage
-        return normalized
+                detailed[usage.user] = usage
+                legacy[usage.user] = _legacy_usage(usage)
+        return legacy, detailed
 
 
 def default_mock_response_path() -> Optional[str]:

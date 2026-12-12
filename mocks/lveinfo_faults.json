@@ -1,0 +1,19 @@
+{
+  "result": "success",
+  "data": [
+    {
+      "From": "2026-12-12 10:00",
+      "To": "2026-12-12 10:05",
+      "ID": 20005,
+      "username": "alice",
+      "CPUf": 3,
+      "VMemF": 1,
+      "EPf": 4,
+      "PMemF": 2,
+      "NprocF": 0,
+      "IOf": 5,
+      "IOPSf": 1,
+      "anyF": 16
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "result": "success",
+  "timestamp": 1735689900,
+  "mySqlGov": "enabled",
+  "users": [
+    {
+      "id": 20005,
+      "username": "alice",
+      "domain": "alice.example.com",
+      "reseller": "root",
+      "faults": {
+        "cpu": {"lve": 3},
+        "vmem": {"lve": 1},
+        "ep": {"lve": 4},
+        "pmem": {"lve": 2},
+        "nproc": {"lve": 0},
+        "io": {"lve": 5},
+        "iops": {"lve": 1},
+        "any": {"lve": 16}
+      },
+      "usage": {},
+      "limits": {}
+    }
+  ]
+}

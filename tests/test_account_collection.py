@@ -1,6 +1,10 @@
 import unittest
 
-from cloudlinux_client import AccountResourceUsage, CloudLinuxError
+from cloudlinux_client import (
+    AccountResourceUsage,
+    CloudLinuxAccountUsage,
+    CloudLinuxError,
+)
 from whm_api_client import Account
 from account_collection import AccountCollector, SnapshotCache
 
@@ -71,6 +75,17 @@ class FakeCloudLinuxClient:
         return self.usage
 
 
+class FakeDetailedCloudLinuxClient:
+    def __init__(self, legacy, detailed):
+        self.legacy = legacy
+        self.detailed = detailed
+        self.calls = 0
+
+    def collect_account_usage(self):
+        self.calls += 1
+        return self.legacy, self.detailed
+
+
 class AccountCollectorTests(unittest.TestCase):
     def test_discovers_all_accounts_and_calls_uapi_for_each_username(self):
         whm = FakeWHMClient([[make_account("alice"), make_account("bob")]])
@@ -110,6 +125,42 @@ class AccountCollectorTests(unittest.TestCase):
         self.assertEqual([account.user for account in first.accounts], ["alice"])
         self.assertEqual([account.user for account in second.accounts], ["alice", "bob"])
         self.assertEqual(uapi.calls, [["alice"], ["alice", "bob"]])
+
+    def test_preserves_detailed_cloudlinux_snapshot_separately(self):
+        whm = FakeWHMClient([[make_account("alice")]])
+        uapi = FakeUAPIClient({"alice": make_usage("alice", 1)})
+        detailed = CloudLinuxAccountUsage(
+            user="alice",
+            lve_id=20005,
+            domain="alice.example",
+            reseller="root",
+            cpu_usage_percent=9.0,
+            memory_used_bytes=None,
+            io_bytes_per_second=None,
+            iops_per_second=None,
+            entry_processes=None,
+            processes=None,
+            cpu_limit_percent=100.0,
+            memory_limit_bytes=None,
+            io_limit_bytes_per_second=None,
+            iops_limit=None,
+            entry_process_limit=None,
+            process_limit=None,
+            mysql_cpu_usage_percent=None,
+            mysql_io_bytes_per_second=None,
+            mysql_cpu_limit_percent=None,
+            mysql_io_limit_bytes_per_second=None,
+        )
+        cloudlinux = FakeDetailedCloudLinuxClient(
+            {"alice": make_usage("alice", 9)},
+            {"alice": detailed},
+        )
+
+        snapshot = AccountCollector(whm, uapi, cloudlinux).collect()
+
+        self.assertEqual(cloudlinux.calls, 1)
+        self.assertEqual(snapshot.resource_usage["alice"].cpu_usage_percent, 9)
+        self.assertEqual(snapshot.cloudlinux_usage["alice"].lve_id, 20005)
 
 
 class SnapshotCacheTests(unittest.TestCase):

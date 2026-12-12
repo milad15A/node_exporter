@@ -1,10 +1,12 @@
 import subprocess
 import json
 import argparse
+import os
 from flask import Flask, Response
 
 from account_collection import AccountCollector, SnapshotCache
 from cloudlinux_client import CloudLinuxClient
+from cloudlinux_faults import CloudLinuxFaultClient, CloudLinuxFaultSnapshotCache
 from uapi_resource_client import UAPIResourceClient
 from whm_api_client import WHMAPIClient
 from whm_metrics import render_whm_metrics
@@ -15,6 +17,13 @@ uapi_resource_client = UAPIResourceClient()
 whm_client = WHMAPIClient()
 account_collector = AccountCollector(whm_client, uapi_resource_client, cloudlinux_client)
 snapshot_cache = SnapshotCache(account_collector)
+fault_snapshot_cache = CloudLinuxFaultSnapshotCache(
+    CloudLinuxFaultClient(
+        period=os.environ.get("CLOUDLINUX_FAULT_PERIOD", "5m"),
+    ),
+    refresh_seconds=float(os.environ.get("CLOUDLINUX_FAULT_REFRESH_SECONDS", "60")),
+)
+fault_snapshot_cache.start()
 
 
 def fetch_cpanel_metrics():
@@ -266,7 +275,12 @@ def metrics():
         snapshot = snapshot_cache.get_snapshot()
 
         return Response(
-            render_whm_metrics(snapshot.accounts, snapshot.resource_usage),
+            render_whm_metrics(
+                snapshot.accounts,
+                snapshot.resource_usage,
+                snapshot.cloudlinux_usage,
+                fault_snapshot_cache.snapshot(),
+            ),
             mimetype='text/plain',
         )
     except Exception as e:

@@ -2,10 +2,14 @@
 
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
-from cloudlinux_client import AccountResourceUsage, CloudLinuxError
+from cloudlinux_client import (
+    AccountResourceUsage,
+    CloudLinuxAccountUsage,
+    CloudLinuxError,
+)
 from uapi_resource_client import UAPIResourceError
 from whm_api_client import Account
 
@@ -16,6 +20,7 @@ class AccountSnapshot:
 
     accounts: Tuple[Account, ...]
     resource_usage: Dict[str, AccountResourceUsage]
+    cloudlinux_usage: Dict[str, CloudLinuxAccountUsage] = field(default_factory=dict)
 
 
 class AccountCollector:
@@ -36,15 +41,23 @@ class AccountCollector:
             uapi_usage = {}
 
         try:
-            cloudlinux_usage = self.cloudlinux_client.list_account_usage()
+            collect_cloudlinux_usage = getattr(
+                self.cloudlinux_client, "collect_account_usage", None
+            )
+            if collect_cloudlinux_usage is not None:
+                cloudlinux_legacy, cloudlinux_details = collect_cloudlinux_usage()
+            else:
+                cloudlinux_legacy = self.cloudlinux_client.list_account_usage()
+                cloudlinux_details = {}
         except CloudLinuxError:
-            cloudlinux_usage = {}
+            cloudlinux_legacy = {}
+            cloudlinux_details = {}
 
         # CloudLinux remains the preferred source when it provides a value;
         # UAPI fills accounts that CloudLinux cannot report.
         resource_usage = dict(uapi_usage)
-        resource_usage.update(cloudlinux_usage)
-        return AccountSnapshot(tuple(accounts), resource_usage)
+        resource_usage.update(cloudlinux_legacy)
+        return AccountSnapshot(tuple(accounts), resource_usage, cloudlinux_details)
 
 
 class SnapshotCache:

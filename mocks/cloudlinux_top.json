@@ -3,15 +3,25 @@
   "timestamp": 1700000000,
   "users": [
     {
+      "id": 20005,
       "username": "alice",
       "domain": "alice.example.com",
+      "reseller": "root",
       "usage": {
-        "cpu": {"all": 12.5},
-        "io": {"all": 2048},
+        "cpu": {"all": 12.5, "mysql": 2.5},
+        "io": {"all": 2048, "mysql": 512},
         "iops": 3,
         "mem": 1048576,
         "ep": 4,
         "pno": 2
+      },
+      "limit": {
+        "cpu": {"all": 100, "mysql": 10},
+        "io": {"all": 4096, "mysql": 1024},
+        "iops": 100,
+        "mem": 2097152,
+        "ep": 20,
+        "pno": 100
       }
     },
     {
@@ -24,6 +34,14 @@
         "mem": 524288,
         "ep": 1,
         "pno": 1
+      },
+      "limit": {
+        "cpu": {"all": 100},
+        "io": {"all": 4096},
+        "iops": 100,
+        "mem": 1048576,
+        "ep": 20,
+        "pno": 100
       }
     }
   ]
